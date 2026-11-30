@@ -29,6 +29,7 @@ def run_single_metal(
     force: bool = False,
     append: bool = False,
     retry_failed: bool = False,
+    rescue_failed: bool = False,
     skip_openalex: bool = False,
     oa_quota_state: dict[str, bool] | None = None,
 ) -> None:
@@ -73,9 +74,16 @@ def run_single_metal(
             and settings.skip_existing_step2
             and os.path.exists(ctx.step2_output)
         ):
-            print(f"⏭️  已存在 Step 2 輸出，略過：{ctx.step2_output}")
+            if rescue_failed:
+                step2_find_pdf_urls.rescue_failed_pdfs_via_unpaywall(ctx=ctx)
+            else:
+                print(f"⏭️  已存在 Step 2 輸出，略過：{ctx.step2_output}")
         else:
-            step2_find_pdf_urls.run_find_pdfs(append=append, ctx=ctx)
+            step2_find_pdf_urls.run_find_pdfs(
+                append=append,
+                rescue_failed=rescue_failed,
+                ctx=ctx,
+            )
 
     if from_step <= 3 <= to_step:
         print("\n" + "=" * 60)
@@ -117,6 +125,7 @@ def run_batch(
     force: bool = False,
     append: bool = False,
     retry_failed: bool = False,
+    rescue_failed: bool = False,
     search_modes: list[str] | None = None,
     no_merge: bool = False,
     no_enrich: bool = False,
@@ -134,7 +143,7 @@ def run_batch(
     print(f"  Metals ({len(metals)}): {', '.join(metals)}")
     print(
         f"  Steps     : {from_step} -> {to_step}  |  Force: {force}  |  Append: {append}  |  "
-        f"RetryFailed: {retry_failed}  |  SkipOA: {skip_openalex}"
+        f"RetryFailed: {retry_failed}  |  RescueFailed: {rescue_failed}  |  SkipOA: {skip_openalex}"
     )
     print(f"  Post-steps: Merge: {run_merge}  |  Enrich: {run_enrich}")
     if search_modes:
@@ -169,6 +178,7 @@ def run_batch(
                     force=force,
                     append=append,
                     retry_failed=retry_failed,
+                    rescue_failed=rescue_failed,
                     skip_openalex=effective_skip_oa,
                     oa_quota_state=oa_quota_state,
                 )
@@ -286,6 +296,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
         "--retry-failed",
         action="store_true",
         help="Step 3 重試先前下載失敗的論文（包含 failed 與離線初始化標記的 failed_legacy）",
+    )
+    parser.add_argument(
+        "--rescue-failed",
+        action="store_true",
+        help="Step 2 針對失敗 DOI 補查 Unpaywall 全 oa_locations 備援連結與 PMCID，供 Step 3 僅抓新來源",
     )
     parser.add_argument(
         "--skip-openalex",
@@ -426,6 +441,7 @@ def main():
         force=args.force,
         append=args.append,
         retry_failed=args.retry_failed,
+        rescue_failed=args.rescue_failed,
         search_modes=resolved_modes,
         no_merge=args.no_merge,
         no_enrich=args.no_enrich,

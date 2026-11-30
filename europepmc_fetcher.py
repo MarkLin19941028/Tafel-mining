@@ -33,22 +33,25 @@ def _get_epmc_session() -> requests.Session:
 _EPMC_MODE_CLAUSES: dict[str, str] = {
     "corrosion": (
         '("potentiodynamic polarization" OR "corrosion current density" '
-        'OR "Tafel extrapolation" OR ("Ecorr" AND "icorr"))'
+        'OR "electrochemical corrosion" OR "Tafel extrapolation" '
+        'OR ("Ecorr" AND ("icorr" OR "jcorr")) '
+        'OR ("corrosion" AND ("Tafel plot" OR "Tafel slope" OR "polarization curve" '
+        'OR "polarization resistance" OR "anodic polarization" OR "linear polarization")))'
     ),
     "cmp_etch": (
-        '(("chemical mechanical" OR "CMP" OR "wet etching" OR "slurry" OR "H2O2") '
-        'AND ("potentiodynamic" OR "Tafel" OR "corrosion current" OR "Ecorr"))'
+        '(("chemical mechanical" OR "CMP" OR "wet etching" OR "slurry" OR "H2O2" OR "anodic dissolution") '
+        'AND ("potentiodynamic" OR "Tafel" OR "corrosion current" OR "Ecorr" OR "icorr" OR "jcorr"))'
     ),
     "inhibitor": (
         '(("corrosion inhibitor" OR "corrosion inhibition" OR "inhibition efficiency" OR "organic inhibitor") '
-        'AND ("Tafel" OR "potentiodynamic" OR "polarization" OR "icorr" OR "Ecorr"))'
+        'AND ("Tafel" OR "potentiodynamic" OR "polarization" OR "icorr" OR "jcorr" OR "Ecorr"))'
     ),
     "solvent": (
         '(("non-aqueous" OR "nonaqueous" OR "organic solvent" OR "organic media" '
         'OR "anhydrous" OR "semi-aqueous" OR "mixed solvent" OR "water-organic" '
         'OR "aqueous-organic" OR "trace water" OR "protic solvent" OR "aprotic solvent" '
         'OR "co-solvent" OR "ethylene glycol" OR "deep eutectic solvent") '
-        'AND ("potentiodynamic" OR "Tafel" OR "corrosion current" OR "Ecorr" OR "icorr" OR "polarization"))'
+        'AND ("potentiodynamic" OR "Tafel" OR "corrosion current" OR "Ecorr" OR "icorr" OR "jcorr" OR "polarization"))'
     ),
     "catalysis": (
         '(("Tafel slope" OR "exchange current density" OR "linear sweep voltammetry") '

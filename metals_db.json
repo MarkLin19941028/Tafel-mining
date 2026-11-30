@@ -220,6 +220,9 @@
       "compounds": [
         "TiN",
         "Ti2N",
+        "TiNx",
+        "TiN-coated",
+        "TiN film",
         "TiN thin film",
         "TiN coating",
         "TiN nanoparticle",
@@ -229,6 +232,7 @@
         "TiAlN",
         "TiCN",
         "TiSiN",
+        "TiCrN",
         "TiN/Si",
         "TiN/Ti",
         "TiN/Cu",

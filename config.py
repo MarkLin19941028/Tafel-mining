@@ -33,7 +33,26 @@ _OPENALEX_CUSTOM_QUERY_BATCH_SIZE: int = 3
 
 # 在不分大小寫的外部搜尋引擎中容易與英文常見字混淆的元素／化合物符號（如 TiN vs tin）
 _AMBIGUOUS_SYMBOL_CONTEXT: dict[str, tuple[str, ...]] = {
-    "TiN": ("nitride", "coating", "thin film", "barrier", "PVD", "CVD", "ALD", "CMP", "sputtering"),
+    "TiN": (
+        "nitride",
+        "coating",
+        "coated",
+        "thin film",
+        "film",
+        "barrier",
+        "PVD",
+        "CVD",
+        "ALD",
+        "CMP",
+        "sputtering",
+        "sputtered",
+        "magnetron",
+        "bipolar plate",
+        "PEMFC",
+        "316L",
+        "Ti-6Al-4V",
+        "ceramic",
+    ),
 }
 _QUERY_TOKEN_RE = _re.compile(r'"[^"]+"|\S+')
 
@@ -215,6 +234,9 @@ def build_expanded_openalex_queries(
             f'"{target_metal}" "anodic polarization" corrosion',
             f'"{target_metal}" "cathodic polarization" corrosion',
             f'"{target_metal}" "Ecorr" "icorr"',
+            f'"{target_metal}" "Ecorr" "jcorr"',
+            f'"{target_metal}" "linear polarization" corrosion',
+            f'"{target_metal}" "cyclic polarization" corrosion',
             f'"{metal_symbol}" "potentiodynamic polarization" corrosion',
             f'"{metal_symbol}" "corrosion current density" "Tafel"',
             *[f'"{comp}" "potentiodynamic polarization"' for comp in compounds],
@@ -328,25 +350,27 @@ def build_grouped_openalex_queries(
     if "corrosion" in active_modes:
         queries.append(
             f'{metal_clause} AND ("potentiodynamic polarization" OR "corrosion current density" '
-            f'OR "electrochemical corrosion" OR ("Ecorr" AND "icorr"))'
+            f'OR "electrochemical corrosion" OR ("Ecorr" AND ("icorr" OR "jcorr")))'
         )
         queries.append(
             f'{metal_clause} AND "corrosion" AND ("Tafel extrapolation" OR "Tafel plot" '
             f'OR "Tafel slope" OR "polarization curve" OR "polarization resistance" '
-            f'OR "anodic polarization" OR "cathodic polarization")'
+            f'OR "anodic polarization" OR "cathodic polarization" '
+            f'OR "linear polarization" OR "cyclic polarization")'
         )
         for batch in _chunk_list(filtered_compounds, _OPENALEX_COMPOUND_BATCH_SIZE):
             comp_or = " OR ".join(f'"{c}"' for c in batch)
             queries.append(
                 f'({comp_or}) AND ("potentiodynamic polarization" OR "corrosion current density" '
-                f'OR "electrochemical corrosion")'
+                f'OR "electrochemical corrosion" OR ("Ecorr" AND ("icorr" OR "jcorr")))'
             )
 
     if "cmp_etch" in active_modes:
         queries.append(
             f'{metal_clause} AND ("chemical mechanical" OR "CMP" OR "slurry" OR "wet etching" '
-            f'OR "H2O2" OR "hydrogen peroxide" OR "galvanic corrosion") '
-            f'AND ("potentiodynamic" OR "potentiodynamic polarization" OR "Tafel" OR "corrosion current")'
+            f'OR "H2O2" OR "hydrogen peroxide" OR "galvanic corrosion" OR "anodic dissolution") '
+            f'AND ("potentiodynamic" OR "potentiodynamic polarization" OR "Tafel" '
+            f'OR "corrosion current" OR "icorr" OR "jcorr")'
         )
         and_cmp = [c for c in (_to_openalex_and_clause(q) for q in cmp_queries) if c]
         for batch in _chunk_list(and_cmp, _OPENALEX_CUSTOM_QUERY_BATCH_SIZE):
@@ -357,7 +381,7 @@ def build_grouped_openalex_queries(
             f'{metal_clause} AND ("corrosion inhibitor" OR "corrosion inhibition" '
             f'OR "inhibition efficiency" OR "organic inhibitor" OR "mixed-type inhibitor") '
             f'AND ("potentiodynamic" OR "potentiodynamic polarization" OR "Tafel" '
-            f'OR "corrosion current" OR ("Ecorr" AND "icorr"))'
+            f'OR "corrosion current" OR ("Ecorr" AND ("icorr" OR "jcorr")))'
         )
         queries.append(
             f'{metal_clause} AND ("triazole" OR "imidazole" OR "tetrazole" OR "thiazole" '

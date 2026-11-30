@@ -88,3 +88,41 @@ def is_title_abstract_relevant(
     if require_both_present and (not t or not a):
         return True
     return bool(target_pat.search(f"{t} {a}"))
+
+
+def parse_url_list(val) -> list[str]:
+    """解析 JSON list 字串或單一 HTTP URL 字串為去重後的 HTTP URL 清單。"""
+    import json
+
+    s = clean_str(val)
+    if not s:
+        return []
+    if s.startswith("["):
+        try:
+            parsed = json.loads(s)
+            if isinstance(parsed, list):
+                out: list[str] = []
+                for item in parsed:
+                    u = clean_str(item)
+                    if u.startswith("http") and u not in out:
+                        out.append(u)
+                return out
+        except Exception:
+            pass
+    return [s] if s.startswith("http") else []
+
+
+def as_bool_flag(val) -> bool:
+    """安全解析 CSV 欄位布林值（避免字串 'False' / '0' 被 Python bool() 誤判為 True）。"""
+    if val is None or pd.isna(val):
+        return False
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    s = str(val).strip().lower()
+    if s in ("", "0", "false", "no", "none", "nan"):
+        return False
+    if s in ("1", "true", "yes"):
+        return True
+    return bool(val)

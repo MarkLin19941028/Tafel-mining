@@ -26,6 +26,7 @@ from record_keys import (
     clean_str,
     make_record_key,
     normalize_doi_key,
+    parse_url_list,
     sanitize_base_name,
 )
 
@@ -167,12 +168,33 @@ def sanitize_filename(doi: str) -> str:
 
 def extract_candidate_urls(row) -> list[str]:
     urls: list[str] = []
+    alt_val = row.get("unpaywall_alt_pdf_urls") if hasattr(row, "get") else None
+    for u in parse_url_list(alt_val):
+        if u not in urls:
+            urls.append(u)
     for col in PDF_URL_COLUMNS:
         val = row.get(col) if hasattr(row, "get") else None
         s = clean_str(val)
         if s.startswith("http") and s not in urls:
             urls.append(s)
     return urls
+
+
+def load_failed_download_keys(state_path: str) -> set[str] | None:
+    """從 Step 3 下載狀態檔讀取所有 failed / failed_legacy 論文的統一去重鍵。"""
+    if not os.path.exists(state_path):
+        return None
+    try:
+        with open(state_path, "r", encoding="utf-8") as f:
+            state = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(state, dict):
+        return None
+    return {
+        k for k, v in state.items()
+        if isinstance(v, dict) and v.get("status") in FAILED_STATUSES
+    }
 
 
 def save_download_state(state_path: str, state: dict[str, dict]) -> None:
@@ -313,16 +335,20 @@ def select_pending_rows(
 
         # 2. 檢查是否為先前下載失敗的論文
         entry = state.get(key)
+        urls_to_try = candidate_urls
         if entry and entry.get("status") in FAILED_STATUSES:
             tried_urls = set(entry.get("urls") or [])
             tried_pmcid = clean_str(entry.get("pmcid"))
-            has_new_url = any(u not in tried_urls for u in candidate_urls)
+            new_urls = [u for u in candidate_urls if u not in tried_urls]
+            has_new_url = bool(new_urls)
             has_new_pmcid = bool(pmcid) and pmcid != tried_pmcid
 
             if retry_failed:
                 stats["retry_forced"] += 1
             elif has_new_url or has_new_pmcid:
                 stats["retry_new_source"] += 1
+                # 只嘗試新補到的備援 URL，避免重複撞擊先前已 403/失敗的舊網域
+                urls_to_try = new_urls
             else:
                 stats["skipped_failed"] += 1
                 continue
@@ -335,7 +361,7 @@ def select_pending_rows(
             "save_path": save_path,
             "txt_path": txt_path,
             "epmc_marker": epmc_marker,
-            "candidate_urls": candidate_urls,
+            "candidate_urls": urls_to_try,
         })
 
     return pending, stats

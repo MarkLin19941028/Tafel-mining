@@ -2150,5 +2150,324 @@ class TestStep5SchemaAndParity(unittest.TestCase):
             self.assertEqual(echem_df.loc[0, "beta_c_mV_dec"], 115.0)
 
 
+class TestUnpaywallRescueAndQueryExpansion(unittest.TestCase):
+    def test_unpaywall_extract_all_oa_locations_and_pmcid_backfill(self):
+        import json
+        import step2_find_pdf_urls as s2
+
+        payload = {
+            "is_oa": True,
+            "best_oa_location": {
+                "host_type": "publisher",
+                "version": "publishedVersion",
+                "url_for_pdf": "https://www.mdpi.com/1234/pdf",
+                "url_for_landing_page": "https://www.mdpi.com/1234",
+                "license": "cc-by",
+            },
+            "oa_locations": [
+                {
+                    "host_type": "publisher",
+                    "version": "publishedVersion",
+                    "url_for_pdf": "https://www.mdpi.com/1234/pdf",
+                    "url_for_landing_page": "https://www.mdpi.com/1234",
+                },
+                {
+                    "host_type": "repository",
+                    "version": "acceptedVersion",
+                    "url_for_pdf": "https://repo.uni.edu/accepted.pdf",
+                    "url_for_landing_page": "https://repo.uni.edu/item/1",
+                },
+                {
+                    "host_type": "repository",
+                    "version": "publishedVersion",
+                    "url_for_pdf": "https://europepmc.org/articles/PMC9876543?pdf=render",
+                    "url_for_landing_page": "https://europepmc.org/articles/PMC9876543",
+                    "pmh_id": "oai:europepmc.org:PMC9876543",
+                },
+            ],
+        }
+        parsed = s2.extract_unpaywall_locations(payload)
+        self.assertEqual(parsed["unpaywall_pdf_url"], "https://www.mdpi.com/1234/pdf")
+        self.assertEqual(parsed["unpaywall_pmcid"], "PMC9876543")
+        alt_urls = json.loads(parsed["unpaywall_alt_pdf_urls"])
+        self.assertEqual(
+            alt_urls,
+            [
+                "https://europepmc.org/articles/PMC9876543?pdf=render",
+                "https://repo.uni.edu/accepted.pdf",
+                "https://www.mdpi.com/1234/pdf",
+            ],
+        )
+
+    def test_step2_rescue_failed_queries_only_failed_and_step3_skips_old_403_urls(self):
+        import json
+        from unittest.mock import patch
+        import pandas as pd
+        import step2_find_pdf_urls as s2
+        import step3_download_pdfs as s3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = config.load_settings(
+                data_root=tmp,
+                step2_unpaywall_delay=0.0,
+                step2_checkpoint_every=0,
+                require_target_in_title_abstract=False,
+            )
+            ctx = config.build_metal_context("TiN", settings=settings)
+            ctx.ensure_dirs()
+
+            # 1 done_pdf, 1 failed (403 publisher), 1 failed_legacy (already checked -> skip)
+            df = pd.DataFrame([
+                {
+                    "doi": "https://doi.org/10.1000/done",
+                    "title": "TiN done",
+                    "abstract": "TiN film",
+                    "pmcid": None,
+                    "best_pdf_url": "https://ok.org/done.pdf",
+                    "primary_pdf_url": None,
+                    "s2_pdf_url": None,
+                    "unpaywall_pdf_url": None,
+                    "unpaywall_alt_pdf_urls": None,
+                    "unpaywall_landing_url": None,
+                    "license": None,
+                    "is_oa_unpaywall": None,
+                    "final_pdf_url": "https://ok.org/done.pdf",
+                    "step2_checked": True,
+                    "unpaywall_all_checked": False,
+                },
+                {
+                    "doi": "https://doi.org/10.1000/fail1",
+                    "title": "TiN failed 403",
+                    "abstract": "TiN bipolar plate",
+                    "pmcid": None,
+                    "best_pdf_url": "https://onlinelibrary.wiley.com/fail1.pdf",
+                    "primary_pdf_url": None,
+                    "s2_pdf_url": None,
+                    "unpaywall_pdf_url": None,
+                    "unpaywall_alt_pdf_urls": None,
+                    "unpaywall_landing_url": None,
+                    "license": None,
+                    "is_oa_unpaywall": None,
+                    "final_pdf_url": "https://onlinelibrary.wiley.com/fail1.pdf",
+                    "step2_checked": True,
+                    "unpaywall_all_checked": False,
+                },
+                {
+                    "doi": "https://doi.org/10.1000/fail_checked",
+                    "title": "TiN already rescued",
+                    "abstract": "TiN coating",
+                    "pmcid": None,
+                    "best_pdf_url": "https://www.mdpi.com/old.pdf",
+                    "primary_pdf_url": None,
+                    "s2_pdf_url": None,
+                    "unpaywall_pdf_url": None,
+                    "unpaywall_alt_pdf_urls": None,
+                    "unpaywall_landing_url": None,
+                    "license": None,
+                    "is_oa_unpaywall": None,
+                    "final_pdf_url": "https://www.mdpi.com/old.pdf",
+                    "step2_checked": True,
+                    "unpaywall_all_checked": True,
+                },
+            ])
+            df.to_csv(ctx.step2_output, index=False)
+
+            state = {
+                "10.1000/done": {
+                    "status": s3.STATUS_DONE_PDF,
+                    "reason": "成功",
+                    "urls": ["https://ok.org/done.pdf"],
+                    "pmcid": None,
+                },
+                "10.1000/fail1": {
+                    "status": s3.STATUS_FAILED,
+                    "reason": "403 Forbidden",
+                    "urls": ["https://onlinelibrary.wiley.com/fail1.pdf"],
+                    "pmcid": None,
+                },
+                "10.1000/fail_checked": {
+                    "status": s3.STATUS_FAILED_LEGACY,
+                    "reason": "legacy",
+                    "urls": ["https://www.mdpi.com/old.pdf"],
+                    "pmcid": None,
+                },
+            }
+            s3.save_download_state(ctx.download_state_path, state)
+
+            # 建立 done.pdf 避免 select_pending_rows 重新同步
+            with open(os.path.join(ctx.pdf_dir, "10.1000_done.pdf"), "wb") as f:
+                f.write(b"%PDF-1.4\n" + b"0" * 12000)
+
+            called_dois = []
+
+            def _fake_find(doi, **kwargs):
+                called_dois.append(doi)
+                return {
+                    "unpaywall_pdf_url": "https://onlinelibrary.wiley.com/fail1.pdf",
+                    "unpaywall_alt_pdf_urls": json.dumps([
+                        "https://repo.uni.edu/fail1_mirror.pdf",
+                        "https://onlinelibrary.wiley.com/fail1.pdf",
+                    ]),
+                    "unpaywall_landing_url": "https://repo.uni.edu/item/fail1",
+                    "license": "cc-by",
+                    "is_oa_unpaywall": True,
+                    "unpaywall_pmcid": "PMC1122334",
+                }
+
+            with patch.object(s2, "find_pdf_url", side_effect=_fake_find):
+                out_df = s2.rescue_failed_pdfs_via_unpaywall(ctx=ctx)
+
+            # 只應查詢尚未 unpaywall_all_checked 的失敗 DOI
+            self.assertEqual(called_dois, ["https://doi.org/10.1000/fail1"])
+            row_fail1 = out_df[out_df["doi"] == "https://doi.org/10.1000/fail1"].iloc[0]
+            self.assertTrue(bool(row_fail1["unpaywall_all_checked"]))
+            self.assertEqual(row_fail1["pmcid"], "PMC1122334")
+
+            # Step 3 select_pending_rows(retry_failed=False) 應自動重試 fail1，且只帶入新備援 URL（不重撞舊 403 URL）
+            pending, stats = s3.select_pending_rows(
+                out_df, state, ctx.pdf_dir, ctx.text_dir, retry_failed=False
+            )
+            self.assertEqual(stats["retry_new_source"], 1)
+            self.assertEqual(stats["skipped_failed"], 1)
+            self.assertEqual(len(pending), 1)
+            self.assertEqual(pending[0]["pmcid"], "PMC1122334")
+            self.assertEqual(pending[0]["candidate_urls"], ["https://repo.uni.edu/fail1_mirror.pdf"])
+
+    def test_tin_disambiguation_jcorr_and_epmc_query_expansion(self):
+        import europepmc_fetcher as epmc
+        import semantic_scholar_fetcher as s2f
+
+        tin_ctx = config.build_metal_context("TiN")
+        oa_tin = config.build_grouped_openalex_queries(
+            ["corrosion", "cmp_etch", "inhibitor"],
+            target_metal=tin_ctx.target_metal,
+            metal_symbol=tin_ctx.metal_symbol,
+            compounds=tin_ctx.compounds,
+            cmp_queries=tin_ctx.cmp_queries,
+            inhibitor_queries=tin_ctx.inhibitor_queries,
+        )
+        self.assertIn('"bipolar plate"', oa_tin[0])
+        self.assertIn('"PEMFC"', oa_tin[0])
+        self.assertIn('"316L"', oa_tin[0])
+        self.assertIn('"jcorr"', oa_tin[0])
+
+        s2_ru = s2f.build_grouped_s2_queries(
+            ["corrosion", "cmp_etch", "inhibitor", "solvent"],
+            ctx=config.build_metal_context("Ru"),
+        )
+        self.assertTrue(all('"jcorr"' in q for q in s2_ru))
+
+        epmc_tin = epmc.build_europepmc_query(["corrosion"], ctx=tin_ctx)
+        self.assertIn('"electrochemical corrosion"', epmc_tin)
+        self.assertIn('"polarization curve"', epmc_tin)
+        self.assertIn('"jcorr"', epmc_tin)
+        self.assertIn('"bipolar plate"', epmc_tin)
+
+    def test_step2_append_preserves_404_checked_pmcid_and_skips_error_flag(self):
+        from unittest.mock import patch
+        import pandas as pd
+        import step2_find_pdf_urls as s2
+        from record_keys import as_bool_flag
+
+        self.assertFalse(as_bool_flag("False"))
+        self.assertFalse(as_bool_flag("false"))
+        self.assertFalse(as_bool_flag("0"))
+        self.assertTrue(as_bool_flag("True"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = config.load_settings(
+                data_root=tmp,
+                step2_unpaywall_delay=0.0,
+                step2_checkpoint_every=0,
+                enable_semantic_scholar=False,
+                require_target_in_title_abstract=False,
+            )
+            ctx = config.build_metal_context("TiN", settings=settings)
+            ctx.ensure_dirs()
+
+            # Step 1 has 3 papers (no pmcid initially)
+            pd.DataFrame([
+                {
+                    "doi": "https://doi.org/10.1000/notfound",
+                    "title": "TiN 404",
+                    "abstract": "TiN",
+                    "pmcid": None,
+                    "best_pdf_url": None,
+                    "primary_pdf_url": None,
+                },
+                {
+                    "doi": "https://doi.org/10.1000/rescued_pmc",
+                    "title": "TiN rescued pmcid",
+                    "abstract": "TiN",
+                    "pmcid": None,
+                    "best_pdf_url": None,
+                    "primary_pdf_url": None,
+                },
+                {
+                    "doi": "https://doi.org/10.1000/neterr",
+                    "title": "TiN net error",
+                    "abstract": "TiN",
+                    "pmcid": None,
+                    "best_pdf_url": None,
+                    "primary_pdf_url": None,
+                },
+            ]).to_csv(ctx.step1_output, index=False)
+
+            # Previous Step 2 had 404 (unpaywall_all_checked=True, is_oa_unpaywall=None) & backfilled PMCID
+            pd.DataFrame([
+                {
+                    "doi": "https://doi.org/10.1000/notfound",
+                    "title": "TiN 404",
+                    "abstract": "TiN",
+                    "pmcid": None,
+                    "best_pdf_url": None,
+                    "primary_pdf_url": None,
+                    "unpaywall_pdf_url": None,
+                    "unpaywall_alt_pdf_urls": None,
+                    "unpaywall_landing_url": None,
+                    "license": None,
+                    "is_oa_unpaywall": None,
+                    "s2_pdf_url": None,
+                    "final_pdf_url": None,
+                    "step2_checked": True,
+                    "unpaywall_all_checked": True,
+                },
+                {
+                    "doi": "https://doi.org/10.1000/rescued_pmc",
+                    "title": "TiN rescued pmcid",
+                    "abstract": "TiN",
+                    "pmcid": "PMC7654321",
+                    "best_pdf_url": None,
+                    "primary_pdf_url": None,
+                    "unpaywall_pdf_url": "https://epmc.org/p.pdf",
+                    "unpaywall_alt_pdf_urls": '["https://epmc.org/p.pdf"]',
+                    "unpaywall_landing_url": None,
+                    "license": "cc-by",
+                    "is_oa_unpaywall": True,
+                    "s2_pdf_url": None,
+                    "final_pdf_url": "https://epmc.org/p.pdf",
+                    "step2_checked": True,
+                    "unpaywall_all_checked": True,
+                },
+            ]).to_csv(ctx.step2_output, index=False)
+
+            def _fake_unp_error(doi, **kwargs):
+                return {"unpaywall_pdf_url": None, "license": None, "error": "timeout"}
+
+            with patch.object(s2, "find_pdf_url", side_effect=_fake_unp_error):
+                out_df = s2.run_find_pdfs(append=True, rescue_failed=True, ctx=ctx)
+
+            # No download_state.json -> rescue_failed must not overwrite DataFrame with None
+            self.assertIsNotNone(out_df)
+            row_404 = out_df[out_df["doi"] == "https://doi.org/10.1000/notfound"].iloc[0]
+            self.assertTrue(as_bool_flag(row_404["unpaywall_all_checked"]))
+
+            row_pmc = out_df[out_df["doi"] == "https://doi.org/10.1000/rescued_pmc"].iloc[0]
+            self.assertEqual(row_pmc["pmcid"], "PMC7654321")
+
+            row_err = out_df[out_df["doi"] == "https://doi.org/10.1000/neterr"].iloc[0]
+            self.assertFalse(as_bool_flag(row_err["unpaywall_all_checked"]))
+
+
 if __name__ == "__main__":
     unittest.main()

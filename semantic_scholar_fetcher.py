@@ -242,14 +242,14 @@ def build_grouped_s2_queries(
         grouped.append(
             f'{metal_clause} + ("potentiodynamic polarization" | "corrosion current density" '
             f'| "polarization resistance" | "electrochemical corrosion" | "Tafel extrapolation" '
-            f'| "Tafel slope" | "Tafel plot" | "Ecorr" | "icorr") '
-            f'+ ("corrosion" | "potentiodynamic" | "Ecorr" | "icorr" | "passivation")'
+            f'| "Tafel slope" | "Tafel plot" | "linear polarization" | "Ecorr" | "icorr" | "jcorr") '
+            f'+ ("corrosion" | "potentiodynamic" | "Ecorr" | "icorr" | "jcorr" | "passivation")'
         )
         if filtered_compounds:
             comp_or = " | ".join(f'"{c}"' for c in filtered_compounds)
             grouped.append(
                 f'({comp_or}) + ("potentiodynamic polarization" | "corrosion current density" '
-                f'| "electrochemical corrosion" | "Ecorr")'
+                f'| "electrochemical corrosion" | "Ecorr" | "jcorr")'
             )
 
     # 2. 半導體 CMP / 濕蝕刻 / 研磨液 / 氧化劑與電偶腐蝕環境
@@ -257,8 +257,9 @@ def build_grouped_s2_queries(
         grouped.append(
             f'{metal_clause} + ("CMP" | "chemical mechanical" | "slurry" | "wet etching" '
             f'| "H2O2" | "hydrogen peroxide" | "KIO4" | "periodate" | "NaClO" | "hypochlorite" '
-            f'| "Fe(NO3)3" | "KIO3" | "persulfate" | "SC-1" | "NH4OH" | "glycine" | "BTA" | "galvanic corrosion") '
-            f'+ ("potentiodynamic" | "Tafel" | "Ecorr" | "icorr" | "corrosion current" | "polarization")'
+            f'| "Fe(NO3)3" | "KIO3" | "persulfate" | "SC-1" | "NH4OH" | "glycine" | "BTA" '
+            f'| "galvanic corrosion" | "anodic dissolution") '
+            f'+ ("potentiodynamic" | "Tafel" | "Ecorr" | "icorr" | "jcorr" | "corrosion current" | "polarization")'
         )
 
     # 3. 多樣化緩蝕劑（跨唑類、雜環、胺基酸、含硫氮、界面活性劑、離子液體與無機鈍化劑）
@@ -268,7 +269,7 @@ def build_grouped_s2_queries(
             f'| "organic inhibitor" | "mixed-type inhibitor" | "benzotriazole" | "tolyltriazole" | "triazole" '
             f'| "tetrazole" | "imidazole" | "thiazole" | "pyrazole" | "Schiff base" | "amino acid" | "cysteine" '
             f'| "thiourea" | "surfactant" | "ionic liquid" | "molybdate" | "silicate") '
-            f'+ ("potentiodynamic" | "Tafel" | "Ecorr" | "icorr" | "corrosion current" | "polarization")'
+            f'+ ("potentiodynamic" | "Tafel" | "Ecorr" | "icorr" | "jcorr" | "corrosion current" | "polarization")'
         )
 
     # 4. 非水／有機／半水／混合溶劑與共晶溶劑環境
@@ -279,7 +280,7 @@ def build_grouped_s2_queries(
             f'| "trace water" | "protic solvent" | "aprotic solvent" | "co-solvent" '
             f'| "methanol" | "ethanol" | "ethylene glycol" | "DMSO" | "DMF" | "NMP" '
             f'| "acetonitrile" | "deep eutectic solvent") '
-            f'+ ("potentiodynamic" | "Tafel" | "Ecorr" | "icorr" | "corrosion current" | "polarization")'
+            f'+ ("potentiodynamic" | "Tafel" | "Ecorr" | "icorr" | "jcorr" | "corrosion current" | "polarization")'
         )
 
     # 5. 電催化（HER / OER / ORR / CO2RR / 交換電流密度）
