@@ -31,7 +31,7 @@ _SETTINGS = config.load_settings()
 DEFAULT_METALS = list(_SETTINGS.metals_to_run)
 DEFAULT_SEARCH_MODES = list(_SETTINGS.default_search_modes)
 DEFAULT_THRESHOLD = 1000  # 單一金屬累計筆數達標門檻（達此值將於下一輪從 run_all.py 指令中剔除）；建議 3000~5000（快速建模建議 3000，完整訓練集建議 5000，深度擴充可用 8000~10000）
-DEFAULT_ROUNDS = 50  # 自動執行總輪數（每輪依序執行：備份 -> run_all.py -> 檢查與記錄報告）；建議先設 2~3（單輪耗時較長，建議 2 輪後再視成長幅度與硬碟空間調整）
+DEFAULT_ROUNDS = 100  # 自動執行總輪數（每輪依序執行：備份 -> run_all.py -> 檢查與記錄報告）；建議先設 2~3（單輪耗時較長，建議 2 輪後再視成長幅度與硬碟空間調整）
 
 MERGED_DIR = _SETTINGS.simulator_data_dir  # step6/step7 合併輸出與每輪備份的來源資料夾
 OLD_DATA_DIR = BASE_DIR / "old data"  # 歷史備份資料夾（會在底下建立 yyyymmdd-hhmm 子資料夾）；建議維持 BASE_DIR / "old data"（若本機空間不足可改為外接硬碟路徑）
